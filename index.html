@@ -26,9 +26,11 @@ function gen(n,seed,m){const r=rng(seed??n*7919+13+(m?555:0)),tier=[10,30,100,30
  buses.forEach(b=>{b.cap=b.len*(m?6:2);b.q=!!m&&n>2&&r()<.25});
  const sol=buses.map(b=>b.id).reverse(),queue=[];
  for(let i=0;i<sol.length;i+=group)queue.push(...shuf(sol.slice(i,i+group).flatMap(id=>Array(m?buses[id].cap/6:buses[id].cap).fill(buses[id].c)),r).flatMap(c=>Array(m?6:1).fill(c)));
+ if(n>=15){const p=shuf(sol.map((_,i)=>i),r),used=new Set();let k=Math.min(4,1+(n/40|0));
+  for(let i=0;i+1<p.length&&k;i+=2){const[a,c]=[p[i],p[i+1]].sort((x,y)=>x-y);buses[sol[c]].lock=sol[a];buses[sol[a]].key=1;k--}}
  return{n,mode:m?1:0,tier,W,H,buses,queue,sol,slots,speed:1+tier*.15,target:buses.length*(m?5:4)+15}}
 //END
-const V='4.1',SAY={halo:'Halo, ayo main bersama Kirana!',semangat:'Semangat ya!',pintar:'Kamu pintar!',hebat:'Kamu hebat!',hati:'Hati-hati!',coba:'Jangan menyerah, coba lagi ya!'};
+const V='4.2',SAY={halo:'Halo, ayo main bersama Kirana!',semangat:'Semangat ya!',pintar:'Kamu pintar!',hebat:'Kamu hebat!',hati:'Hati-hati!',coba:'Jangan menyerah, coba lagi ya!'};
 let REC={};try{REC=JSON.parse(localStorage.kbj_voice||'{}')}catch(e){}
 let spoke=0,mr;function say(k,force){if(!force&&(!S.voice||Date.now()-spoke<1500))return;spoke=Date.now();if(REC[k]){new Audio(REC[k]).play().catch(()=>{});return}
  if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(S.say[k]||SAY[k]);u.lang='id-ID';u.pitch=1.5;speechSynthesis.speak(u)}}
@@ -73,7 +75,7 @@ function show(v,arg){view=v;G=v=='game'?G:null;theme();achieve();
  if(v=='daily')card(`<h2>Daily Challenge</h2><p>${day()}</p><p>Layout khusus hari ini, dengan batas waktu dan batas langkah.</p><p>🔥 Streak ${S.streak} hari</p><p>${[1,2,3,4,5,6,7].map(i=>`${i<=((S.streak-1)%7+1)&&S.streak?'✅':'🎁'}<small>${80+i*20}</small>`).join(' ')}</p>${S.daily==day()?'<b>Sudah selesai. Kembali besok.</b>':btn('Mulai','dstart','p')}`);
  if(v=='set')card(`<h2>Settings</h2>${btn('Suara '+(S.snd?'ON':'OFF'),'t:snd')}${btn('Musik '+(S.mus?'ON':'OFF'),'t:mus')}${btn('Getar '+(S.vib?'ON':'OFF'),'t:vib')}<p>Tema</p>${THEMES.map((t,i)=>btn((S.theme==i?'✅ ':'')+t[0],'th:'+i)).join('')}<p>${btn('Backup','bak')}${btn('Restore','res')}${btn('Reset','reset')}</p><textarea id="data" rows="3" style="width:100%" placeholder="Data backup"></textarea><hr><b>KIRANA BUS JAM 3D</b><p>Developer: KIRANA CANTIK</p><small>Game puzzle bus yang menggabungkan tantangan parkir, penjemputan penumpang, dan pencocokan warna.</small>`)}
 let LM=0;function start(n,daily,m){const L=daily?gen(150,+day().replace(/-/g,'')*31):gen(n,undefined,m);
- G={...L,daily,slot:[],time:0,moves:0,hist:[],used:0,slow:0,hint:-1,fx:[],wait:0,pause:0,over:0,remove:0,off:0,pos:[],total:L.queue.length,limit:daily?L.buses.length+2:0};
+ G={...L,daily,life:daily||n>=5?3:0,slot:[],time:0,moves:0,hist:[],used:0,slow:0,hint:-1,fx:[],wait:0,pause:0,over:0,remove:0,off:0,pos:[],total:L.queue.length,limit:daily?L.buses.length+2:0};
  view='game';theme();
  app.innerHTML=`<div class="row" style="justify-content:space-between">${btn('⏸','pause')}<b id="hud" style="color:#fff;text-shadow:0 2px 3px #000;text-align:center"></b></div><canvas id="c" width="720" height="1140"></canvas><div class="row" id="bar"></div>`;bar();
  $('#c').onpointerdown=tap;if(n<=10&&!daily&&!m)G.msg='Ketuk bus yang jalannya bebas. Warnanya harus sama dengan antrean terdepan.'}
@@ -83,14 +85,16 @@ const snap=()=>{G.hist.push(JSON.stringify([G.buses,G.queue,G.slot,G.slots]))};
 function tap(e){if(G.over||G.pause)return;const r=e.target.getBoundingClientRect(),k=Math.min(r.width/360,r.height/570),px=(e.clientX-r.left-(r.width-360*k)/2)/k,py=(e.clientY-r.top-(r.height-570*k)/2)/k,q=geo();
  const cx=Math.floor((px-q.x)/q.s),cy=Math.floor((py-q.y)/q.s),b=G.buses.find(b=>!b.out&&cells(b).some(c=>c[0]==cx&&c[1]==cy));if(!b)return;
  if(G.remove){snap();b.out=true;b.t=1;let n=b.cap;for(let i=G.queue.length-1;i>=0&&n;i--)if(G.queue[i]==b.c){G.queue.splice(i,1);n--}G.remove=0;G.used++;S.boost.remove--;G.msg='';save();bar();burst(px,py,b.c);return}
- if(!clear(b,G.buses,G.W,G.H)){b.bump=1;say('hati');beep(120,.15);buzz(60);return}
+ if(locked(b)){b.bump=1;G.msg='Terkunci! Keluarkan dulu mobil berkunci.';beep(160,.15);return}
+ if(!clear(b,G.buses,G.W,G.H)){b.bump=1;say('hati');beep(120,.15);buzz(60);if(G.life&&!--G.life){G.life=-1;end(false,'Nyawa habis. Pikirkan dulu sebelum mengetuk!')}return}
  if(G.slot.length>=G.slots){G.msg='Slot penuh!';return}
  snap();b.out=true;b.t=0;G.slot.push({id:b.id,c:b.c,cap:b.cap,n:0,t:0});G.moves++;S.stat.bus++;G.hint=-1;G.msg='';beep(220,.3,'sawtooth')}
+const locked=b=>b.lock!==undefined&&!G.buses[b.lock].out;
 function burst(x,y,c){for(let i=0;i<14;i++)G.fx.push({x,y,vx:Math.random()*160-80,vy:Math.random()*160-110,l:1,c:COL[c]})}
 function booster(k){if(!G||G.over)return;if(!S.boost[k]){if(S.coins<PRICE[k]){G.msg='Koin kurang';return}S.coins-=PRICE[k];S.boost[k]++;save();bar();return}
  if(k=='remove'){G.remove=!G.remove;G.msg=G.remove?'Pilih bus yang akan dihapus':'';return}
  if(k=='undo'){const h=G.hist.pop();if(!h)return;[G.buses,G.queue,G.slot,G.slots]=JSON.parse(h)}
- if(k=='hint'){const free=G.sol.map(i=>G.buses[i]).filter(b=>!b.out&&clear(b,G.buses,G.W,G.H)),b=free.find(b=>b.c==G.queue[0])||free[0];if(!b)return;G.hint=b.id}
+ if(k=='hint'){const free=G.sol.map(i=>G.buses[i]).filter(b=>!b.out&&!locked(b)&&clear(b,G.buses,G.W,G.H)),b=free.find(b=>b.c==G.queue[0])||free[0];if(!b)return;G.hint=b.id}
  if(k=='shuffle'){const q=[...G.queue],out=[];const take=(c,n)=>{while(n--){const i=q.indexOf(c);if(i<0)break;out.push(...q.splice(i,1))}};G.slot.forEach(s=>take(s.c,s.cap-s.n));G.sol.map(i=>G.buses[i]).filter(b=>!b.out).forEach(b=>take(b.c,b.cap));G.queue=out.concat(q)}
  if(k=='slot'){if(G.slots>=6)return;G.slots++}
  if(k=='slow')G.slow=20;
@@ -101,9 +105,9 @@ function end(win,why){G.over=1;let h;
   else if(G.mode){S.stars['r'+G.n]=Math.max(stars,S.stars['r'+G.n]||0);S.rmax=Math.max(S.rmax,Math.min(1000,G.n+1));S.rlevel=Math.min(1000,G.n+1)}
   else{S.stars[G.n]=Math.max(stars,S.stars[G.n]||0);S.max=Math.max(S.max,Math.min(1000,G.n+1));S.level=Math.min(1000,G.n+1)}
   S.coins+=c;say('hebat',S.voice);G.queue.length||[0,1,2,3,4,5].forEach(c=>burst(40+c*56,260,c));beep(523,.2);setTimeout(()=>beep(784,.4),180);h=`<h1>Level selesai! 🎉</h1><h1 style="color:#f5ad00">${'★'.repeat(stars)}</h1><p>+${c} koin</p>${G.daily?'':btn('Lanjut ▶','play','p')}`}
- else{say('coba',S.voice);beep(110,.6,'sawtooth');buzz(300);h=`<h1>Level gagal</h1><p>${why}</p>${btn('Ulangi','retry','p')}${btn('↩️ Undo & lanjut','revive')}`}
+ else{say('coba',S.voice);beep(110,.6,'sawtooth');buzz(300);h=`<h1>Level gagal</h1><p>${why}</p>${btn('Ulangi','retry','p')}${G.life<0?'':btn('↩️ Undo & lanjut','revive')}`}
  achieve();overlay(h)}
-function overlay(h){$('#ov')?.remove();app.insertAdjacentHTML('beforeend',`<div id="ov" style="position:fixed;inset:0;background:#0008;display:grid;place-content:center;padding:20px;z-index:2"><div class="card">${h}<div>${btn('🏠 Menu','menu')}</div></div></div>`)}
+function overlay(h){$('#ov')?.remove();app.insertAdjacentHTML('beforeend',`<div id="ov" style="position:fixed;inset:0;background:#0008;display:grid;place-content:center;padding:20px;z-index:2"><div class="card">${h}<div>${btn('🏠 Menu','menu')}</div></div></div>`);const o=$('#ov');o.style.pointerEvents='none';setTimeout(()=>o.style.pointerEvents='',450)}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t)return;const[a,v]=t.dataset.a.split(':');beep(440,.05);
  if(a=='menu')show('menu');else if(['levels','garage','shop','ach','daily','set','note','info','voice','sync'].includes(a))show(a);else if(a=='hear')say(v,1);else if(a=='rec')rec(v,t);else if(a=='del'){delete REC[v];localStorage.kbj_voice=JSON.stringify(REC);show('voice')}else if(a=='up')sync(1);else if(a=='down')sync(0);
  else if(a=='play'){const m=v===undefined?G?.mode:+v;start(m?S.rlevel:S.level,0,m);say('semangat')}else if(a=='l')start(+v,0,LM);else if(a=='lm'){LM=+v;show('levels')}else if(a=='dstart')start(0,1);else if(a=='pg')show('levels',+v);
@@ -148,7 +152,7 @@ function crowd(dt,now){box(0,0,360,184,16,'#fff');
   if(i<head)dot(a,b-2,6.5,'#ffe600');box(a-4,b-3,8,8,3,C);dot(a,b-6,3.8,C);dot(a-1.2,b-7.2,1.2,'#fff9')}
  x.strokeStyle='#e8297f';x.lineWidth=3;x.strokeRect(6,141,22,36);
  box(4,1,352,21,10,'#4a1650');x.textAlign='left';x.font='bold 12px system-ui';x.fillStyle='#ffe600';x.fillText('GILIRAN',12,16);
- let i=0,u=70;for(let g=0;g<4&&i<Q.length;g++){let n=1;while(Q[i+n]===Q[i])n++;dot(u+8,11,g?7:9,COL[Q[i]]);x.fillStyle='#fff';x.fillText('x'+n+(g<3?'  ›':''),u+20,16);u+=g?46:58;i+=n}
+ let i=0,u=68;for(let g=0;g<3&&i<Q.length;g++){let n=1;while(Q[i+n]===Q[i])n++;dot(u+8,11,g?7:9,COL[Q[i]]);x.fillStyle='#fff';x.fillText('x'+n+(g<2?'  ›':''),u+20,16);u+=g?64:70;i+=n}
  x.textAlign='right';x.fillText('Sisa '+Q.length,348,16);x.textAlign='center'}
 const track=i=>{const a=Math.PI/2+i*.23,k=1-Math.floor(i/27)*.3;return[180+150*k*Math.cos(a),92+66*k*Math.sin(a)]};
 let last=0;function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;if(view!='game'||!G)return;const c=$('#c');if(!c)return;x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);x.clearRect(0,0,360,570);scene(now);
@@ -166,12 +170,13 @@ let last=0;function frame(now){requestAnimationFrame(frame);const dt=Math.min(.0
  x.textAlign='center';x.fillStyle='#fff';if(!G.mode){x.font='bold 24px system-ui';x.fillText('👥 '+G.queue.length,180,90);x.font='bold 11px system-ui';x.fillText('NAIK DI SINI',180,178)}
  for(let i=0;i<G.slots;i++){const a=7+i*58,s=G.slot[i];box(a,188,54,62,8,'#4b4663');box(a+2,190,50,58,7,'#ffffff22');if(s){const y=192+(1-Math.max(0,Math.min(1,s.t)))*40;bus(a+9,y,36,40,s.c,false,-1,now/30);x.fillStyle='#fff';x.font='bold 12px system-ui';x.fillText(s.n+'/'+s.cap,a+27,248)}}
  box(0,250,360,320,18,'#69c65a');for(let i=0;i<22;i++){const tx=i%2?352:8,ty=262+(i>>1)*29;x.fillStyle=i%4<2?'#2f9e4a':'#43b356';x.beginPath();x.arc(tx,ty,9,0,7);x.fill()}
- box(132,162,96,10,5,'#e8297f');for(let i=0;i<8;i++)box(132+i*12,162,6,10,2,'#fff');box(q.x-11,q.y-11,G.W*q.s+22,G.H*q.s+22,16,'#fff');box(q.x-8,q.y-8,G.W*q.s+16,G.H*q.s+16,14,grad(0,q.y,0,q.y+G.H*q.s,'#77718f','#4d4863'));for(let i=0;i<90;i++)box(q.x+i*73%(G.W*q.s),q.y+i*47%(G.H*q.s),2,2,1,'#ffffff18');x.strokeStyle='#fff3';x.lineWidth=1;for(let i=0;i<G.W;i++)for(let j=0;j<G.H;j++)x.strokeRect(q.x+i*q.s+2,q.y+j*q.s+2,q.s-4,q.s-4);
+ if(!G.mode){box(132,162,96,10,5,'#e8297f');for(let i=0;i<8;i++)box(132+i*12,162,6,10,2,'#fff')}box(q.x-11,q.y-11,G.W*q.s+22,G.H*q.s+22,16,'#fff');box(q.x-8,q.y-8,G.W*q.s+16,G.H*q.s+16,14,grad(0,q.y,0,q.y+G.H*q.s,'#77718f','#4d4863'));for(let i=0;i<90;i++)box(q.x+i*73%(G.W*q.s),q.y+i*47%(G.H*q.s),2,2,1,'#ffffff18');x.strokeStyle='#fff3';x.lineWidth=1;for(let i=0;i<G.W;i++)for(let j=0;j<G.H;j++)x.strokeRect(q.x+i*q.s+2,q.y+j*q.s+2,q.s-4,q.s-4);
  for(const b of[...G.buses].sort((a,b)=>a.y-b.y)){if(b.out&&b.t>=1)continue;const mv=b.out?b.t*b.t*420:Math.sin(b.bump*12||0)*5,a=q.x+b.x*q.s+(b.h?b.d*mv:0),y=q.y+b.y*q.s+(b.h?0:b.d*mv),w=(b.h?b.len:1)*q.s-6,h=(b.h?1:b.len)*q.s-8;
   if(G.hint==b.id){x.globalAlpha=.6+Math.sin(now/100)*.4;box(a-2,y-2,w+10,h+14,12,'#fff');x.globalAlpha=1}if(b.q&&clear(b,G.buses,G.W,G.H)){b.q=false;burst(a+w/2,y+h/2,b.c)}
-  bus(a+3,y+2,w,h,b.q?6:b.c,b.h,b.d,b.out?now/15:0);if(b.q){x.fillStyle='#fff';x.strokeStyle='#332a4d';x.lineWidth=4;x.font='900 '+(G.W>7?18:22)+'px system-ui';x.strokeText('?',a+3+w/2,y+h/2+7);x.fillText('?',a+3+w/2,y+h/2+7)}}
+  bus(a+3,y+2,w,h,b.q?6:b.c,b.h,b.d,b.out?now/15:0);if(b.q){x.fillStyle='#fff';x.strokeStyle='#332a4d';x.lineWidth=4;x.font='900 '+(G.W>7?18:22)+'px system-ui';x.strokeText('?',a+3+w/2,y+h/2+7);x.fillText('?',a+3+w/2,y+h/2+7)}
+  if(!b.out&&(locked(b)||b.key&&G.buses.some(o=>o.lock==b.id&&!o.out))){const l=locked(b),u=a+3+(b.h?w*.2:w/2),v=y+(b.h?h/2:h*.2);dot(u,v,10,l?'#4a1650':'#ffe600');x.font='13px system-ui';x.fillStyle='#fff';x.fillText(l?'🔒':'🔑',u,v+5)}}
  G.fx=G.fx.filter(p=>(p.l-=dt*(p.man!==undefined?3:1.4))>0);for(const p of G.fx){if(p.man!==undefined){const k=1-p.l;man(p.x+(p.tx-p.x)*k,p.y+(p.ty-p.y)*k-Math.sin(k*3.14)*30,p.man,0)}else{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=200*dt;box(p.x,p.y,5,5,2,p.c)}}
- $('#hud').innerHTML=`${G.daily?'Daily':(G.mode?'Ramai ':'Level ')+G.n} &nbsp;🪙${S.coins} &nbsp;⏱${G.time|0}/${G.daily?G.target*2:G.target}s${G.daily?` &nbsp;Langkah ${G.moves}/${G.limit}`:''}<br><progress value="${G.total-G.queue.length}" max="${G.total}"></progress> ${G.queue.length}/${G.total}${G.msg?'<br><small>'+G.msg+'</small>':''}`}
+ $('#hud').innerHTML=`${G.life?'❤️'.repeat(Math.max(0,G.life))+' ':''}${G.daily?'Daily':(G.mode?'Ramai ':'Level ')+G.n} &nbsp;🪙${S.coins} &nbsp;⏱${G.time|0}/${G.daily?G.target*2:G.target}s${G.daily?` &nbsp;Langkah ${G.moves}/${G.limit}`:''}<br><progress value="${G.total-G.queue.length}" max="${G.total}"></progress> ${G.queue.length}/${G.total}${G.msg?'<br><small>'+G.msg+'</small>':''}`}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){save();if(view=='game'&&!G.over&&!G.pause)$('[data-a=pause]').click()}});
 addEventListener('pointerdown',()=>say('halo'),{once:true});show('menu');requestAnimationFrame(frame);
 </script></body></html>
