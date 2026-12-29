@@ -15,7 +15,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # kunci tanda tangan disimpan agar APK baru bisa menimpa yang lama
       - uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
@@ -49,4 +48,7 @@ jobs:
           cd app/android
           chmod +x gradlew
           ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KiranaBusJam3D-APK
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
