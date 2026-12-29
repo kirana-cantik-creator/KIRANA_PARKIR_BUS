@@ -1,0 +1,54 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['index.html']
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # kunci tanda tangan disimpan agar APK baru bisa menimpa yang lama
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: kirana-debug-keystore
+      - name: Siapkan proyek Capacitor
+        run: |
+          mkdir -p app/www
+          cp index.html manifest.json icon-192.png icon-512.png app/www/
+          cd app
+          npm init -y >/dev/null
+          npm install @capacitor/core@8 @capacitor/android@8
+          npm install -D @capacitor/cli@8
+          echo '{"appId":"com.kiranacantik.busjam","appName":"Kirana Bus Jam 3D","webDir":"www"}' > capacitor.config.json
+          npx cap add android
+      - name: Izin, orientasi, ikon, dan versi
+        run: |
+          cd app/android/app
+          M=src/main/AndroidManifest.xml
+          sed -i 's|</manifest>|<uses-permission android:name="android.permission.RECORD_AUDIO" />\n<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n<uses-permission android:name="android.permission.VIBRATE" />\n</manifest>|' $M
+          sed -i 's|<activity|<activity android:screenOrientation="portrait"|' $M
+          for f in src/main/res/mipmap-*/ic_launcher*.png; do
+            ukuran=$(identify -format '%wx%h' "$f")
+            convert ../../www/icon-512.png -resize "$ukuran!" "$f"
+          done
+          rm -rf src/main/res/mipmap-anydpi-v26
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"5.1\"/" build.gradle
+      - name: Build APK
+        run: |
+          cd app/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/KiranaBusJam3D.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KiranaBusJam3D-APK
+          path: KiranaBusJam3D.apk
